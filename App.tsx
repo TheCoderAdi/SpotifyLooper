@@ -10,6 +10,9 @@ import {
 } from 'react-native';
 import { useEffect, useState } from 'react';
 import SpotifyLooper from './NativeSpotifyLooper';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import MiniPlayer from './src/components/MiniPlayer';
+import PlayerScreen from './src/screens/PlayerScreen';
 
 // Create the native event emitter with the native module so events emitted
 // from Android reach JS. Passing the module instance avoids missing events
@@ -24,21 +27,42 @@ export default function App() {
   const [artist, setArtist] = useState('');
   const [remaining, setRemaining] = useState<number | null>(null);
   const [isAd, setIsAd] = useState(false);
+  const [recentQueue, setRecentQueue] = useState<
+    { id: string; title: string; artist?: string }[]
+  >([]);
 
   const [hasNotificationAccess, setHasNotificationAccess] = useState(false);
+  const [playerVisible, setPlayerVisible] = useState(false);
+  const [loopPulseKey, setLoopPulseKey] = useState<number | null>(null);
+  const [adCutoff, setAdCutoff] = useState<number>(0);
+  const [albumArt, setAlbumArt] = useState<string | null>(null);
 
   /* 🔔 Listen for native events (song updates) */
   useEffect(() => {
     const sub = emitter.addListener('spotifyUpdate', e => {
       if (!e) return;
+      const trackId = e.trackId ?? null;
+      const title = e.song ?? '';
+      const artistName = e.artist ?? '';
+      const artwork = e.artwork ?? null;
 
       const ad = !!e.isAd;
       setIsAd(ad);
 
       if (!ad) {
-        setSong(e.song ?? '');
-        setArtist(e.artist ?? '');
+        setSong(title);
+        setArtist(artistName);
         setRemaining(typeof e.remaining === 'number' ? e.remaining : null);
+
+        // Maintain a small recent queue in JS so users can select tracks
+        if (trackId) {
+          setRecentQueue(q => {
+            const exists = q.findIndex(i => i.id === trackId) !== -1;
+            if (exists) return q;
+            const next = [{ id: trackId, title, artist: artistName }, ...q];
+            return next.slice(0, 20);
+          });
+        }
       } else {
         // Clear/neutralize playback info during ads
         setSong('');
@@ -54,6 +78,11 @@ export default function App() {
       } catch (e) {
         console.warn('Vibration failed', e);
       }
+
+      // trigger a short visual pulse in the UI components
+      setLoopPulseKey(k => (k == null ? 1 : k + 1));
+      // clear after a short time (not strictly necessary because key increments)
+      setTimeout(() => setLoopPulseKey(null), 800);
     });
 
     return () => {
@@ -80,6 +109,28 @@ export default function App() {
     });
     return () => sub.remove();
   }, []);
+
+  /* 🔁 Load persisted adCutoff on startup */
+  useEffect(() => {
+    AsyncStorage.getItem('adCutoff')
+      .then((v: string | null) => {
+        if (v != null) {
+          const num = parseInt(v, 10) || 0;
+          setAdCutoff(num);
+          try {
+            SpotifyLooper.setAdDurationCutoff(num);
+          } catch (e) {
+            console.warn('Failed to set native ad cutoff on load', e);
+          }
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  /* Persist adCutoff whenever it changes */
+  useEffect(() => {
+    AsyncStorage.setItem('adCutoff', String(adCutoff)).catch(() => {});
+  }, [adCutoff]);
 
   return (
     <View style={styles.container}>
@@ -156,6 +207,58 @@ export default function App() {
       <Text style={styles.note}>
         Enable notification access to allow looping
       </Text>
+
+      {/* Ad detection configuration (JS-level toggle) */}
+      <View style={styles.adRow}>
+        {[0, 15, 30, 45].map(s => (
+          <Pressable
+            key={s}
+            style={[styles.btn, adCutoff === s && styles.active]}
+            onPress={() => {
+              setAdCutoff(s);
+              try {
+                SpotifyLooper.setAdDurationCutoff(s);
+              } catch (e) {
+                console.warn('Failed to set ad cutoff', e);
+              }
+            }}
+          >
+            <Text style={styles.btnText}>{s === 0 ? 'Off' : `${s}s`}</Text>
+          </Pressable>
+        ))}
+      </View>
+
+      {/* Mini player anchored at the bottom — opens full player on tap */}
+      <MiniPlayer
+        song={song}
+        artist={artist}
+        isAd={isAd}
+        albumArt={albumArt}
+        enabled={enabled}
+        onOpen={() => setPlayerVisible(true)}
+        loopPulseKey={loopPulseKey}
+      />
+
+      <PlayerScreen
+        visible={playerVisible}
+        onClose={() => setPlayerVisible(false)}
+        song={song}
+        artist={artist}
+        remaining={remaining}
+        isAd={isAd}
+        enabled={enabled}
+        loopPulseKey={loopPulseKey}
+        queue={recentQueue}
+        albumArt={albumArt}
+        onSelectQueueItem={item => {
+          try {
+            SpotifyLooper.selectCurrentSong(item.id);
+          } catch (e) {
+            console.warn('Failed to select current song', e);
+          }
+          setPlayerVisible(false);
+        }}
+      />
     </View>
   );
 }
@@ -246,6 +349,8 @@ const styles = StyleSheet.create({
   active: {
     backgroundColor: '#1DB954',
   },
+
+  adRow: { flexDirection: 'row', marginTop: 12, gap: 8 },
 
   btnText: {
     color: '#FFFFFF',

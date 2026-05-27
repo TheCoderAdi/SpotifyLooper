@@ -89,13 +89,30 @@ class SpotifyNotificationListener : NotificationListenerService() {
                     null
                 }
 
-                // Heuristic detection of ads: title/artist suggesting an ad, missing artist, or media id containing "ad"
+                // Heuristic detection of ads: title/artist suggesting an ad, missing artist, media id containing "ad",
+                // or (optionally) very short duration compared to configured cutoff in SpotifyLooperState.
+                val durationCutoffSec = SpotifyLooperState.adDurationCutoffSeconds
+                // Read duration early so it can be used in heuristics below. Default to 0 on error.
+                val durationMs: Long = try {
+                    meta.getLong(android.media.MediaMetadata.METADATA_KEY_DURATION)
+                } catch (e: Exception) {
+                    0L
+                }
+
+                val durationIsShort = try {
+                    val durSec = (durationMs / 1000).toInt()
+                    durationCutoffSec > 0 && durSec > 0 && durSec <= durationCutoffSec
+                } catch (e: Exception) {
+                    false
+                }
+
                 val isAd = when {
                     trackName.equals("Advertisement", true) -> true
                     trackName.contains("advert", ignoreCase = true) -> true
                     (rawArtist.isNullOrBlank() && (artistName.isBlank() || artistName.equals("Unknown", true))) -> true
                     artistName.equals("Spotify", true) -> true
                     trackId.contains("ad", ignoreCase = true) -> true
+                    durationIsShort -> true
                     else -> false
                 }
 
@@ -116,8 +133,14 @@ class SpotifyNotificationListener : NotificationListenerService() {
 
 
                 val positionMs = state.position
-                val durationMs =
-                    meta.getLong(android.media.MediaMetadata.METADATA_KEY_DURATION)
+
+                // Try to extract artwork URI from metadata
+                val artwork: String? = try {
+                    meta.getString(android.media.MediaMetadata.METADATA_KEY_ALBUM_ART_URI)
+                        ?: meta.getString(android.media.MediaMetadata.METADATA_KEY_ART_URI)
+                } catch (e: Exception) {
+                    null
+                }
 
                 if (durationMs <= 0) return
 
@@ -133,9 +156,9 @@ class SpotifyNotificationListener : NotificationListenerService() {
                     "Track=$trackName | Artist=$artistName | Remaining=${remainingSeconds}s (pos=$positionMs dur=$durationMs)"
                 )
 
-                // Save and emit current state (include ad flag)
+                // Save and emit current state (include ad flag, trackId and artwork)
                 try {
-                    emitToJS(trackName, artistName, remainingSeconds, isAd)
+                    emitToJS(trackId, trackName, artistName, remainingSeconds, isAd, artwork)
                 } catch (e: Exception) {
                     Log.w("SpotifyLooper", "Failed to emit spotifyUpdate", e)
                 }
@@ -166,20 +189,24 @@ class SpotifyNotificationListener : NotificationListenerService() {
         })
     }
 
-    private fun emitToJS(song: String, artist: String, remaining: Int, isAd: Boolean) {
+    private fun emitToJS(trackId: String, song: String, artist: String, remaining: Int, isAd: Boolean, artwork: String?) {
         // Save latest state so we can emit it later if React context isn't ready yet
+        SpotifyLooperState.latestTrackId = trackId
         SpotifyLooperState.latestSong = song
         SpotifyLooperState.latestArtist = artist
         SpotifyLooperState.latestRemaining = remaining
         SpotifyLooperState.latestIsAd = isAd
+        SpotifyLooperState.latestArtwork = artwork
 
         val reactContext = ReactContextHolder.reactContext ?: return
 
         val data = com.facebook.react.bridge.Arguments.createMap().apply {
+            putString("trackId", trackId)
             putString("song", song)
             putString("artist", artist)
             putInt("remaining", remaining)
             putBoolean("isAd", isAd)
+            artwork?.let { putString("artwork", it) }
         }
 
         reactContext

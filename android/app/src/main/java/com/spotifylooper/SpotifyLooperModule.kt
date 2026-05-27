@@ -1,6 +1,8 @@
 package com.spotifylooper
 
 import android.content.Intent
+import android.content.Context
+import android.media.session.PlaybackState
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
@@ -26,6 +28,12 @@ class SpotifyLooperModule(
         try {
             SpotifyLooperState.latestSong?.let { song ->
                 val data = Arguments.createMap().apply {
+                    SpotifyLooperState.latestTrackId?.let { t ->
+                        putString("trackId", t)
+                    }
+                        SpotifyLooperState.latestArtwork?.let { a ->
+                            putString("artwork", a)
+                        }
                     putString("song", SpotifyLooperState.latestSong)
                     putString("artist", SpotifyLooperState.latestArtist)
 
@@ -49,6 +57,63 @@ class SpotifyLooperModule(
 
 
     override fun getName(): String = "SpotifyLooper"
+
+    @ReactMethod
+    fun playPauseToggle() {
+        try {
+            val manager = reactContext.getSystemService(Context.MEDIA_SESSION_SERVICE) as android.media.session.MediaSessionManager
+            val component = ComponentName(reactContext, "com.spotifylooper.spotify.SpotifyNotificationListener")
+            val sessions = try { manager.getActiveSessions(component) } catch (e: Exception) { listOf() }
+            sessions.forEach { mc ->
+                if (mc.packageName == "com.spotify.music") {
+                    try {
+                        val state = mc.playbackState
+                        if (state?.state == PlaybackState.STATE_PLAYING) {
+                            mc.transportControls.pause()
+                        } else {
+                            mc.transportControls.play()
+                        }
+                    } catch (e: Exception) {
+                        android.util.Log.w("SpotifyLooper", "Failed to toggle play/pause", e)
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            android.util.Log.w("SpotifyLooper", "Error toggling play/pause", e)
+        }
+    }
+
+    @ReactMethod
+    fun skipToNext() {
+        try {
+            val manager = reactContext.getSystemService(Context.MEDIA_SESSION_SERVICE) as android.media.session.MediaSessionManager
+            val component = ComponentName(reactContext, "com.spotifylooper.spotify.SpotifyNotificationListener")
+            val sessions = try { manager.getActiveSessions(component) } catch (e: Exception) { listOf() }
+            sessions.forEach { mc ->
+                if (mc.packageName == "com.spotify.music") {
+                    try { mc.transportControls.skipToNext() } catch (e: Exception) { android.util.Log.w("SpotifyLooper", "Failed to skipToNext", e) }
+                }
+            }
+        } catch (e: Exception) {
+            android.util.Log.w("SpotifyLooper", "Error skipping to next", e)
+        }
+    }
+
+    @ReactMethod
+    fun skipToPrevious() {
+        try {
+            val manager = reactContext.getSystemService(Context.MEDIA_SESSION_SERVICE) as android.media.session.MediaSessionManager
+            val component = ComponentName(reactContext, "com.spotifylooper.spotify.SpotifyNotificationListener")
+            val sessions = try { manager.getActiveSessions(component) } catch (e: Exception) { listOf() }
+            sessions.forEach { mc ->
+                if (mc.packageName == "com.spotify.music") {
+                    try { mc.transportControls.skipToPrevious() } catch (e: Exception) { android.util.Log.w("SpotifyLooper", "Failed to skipToPrevious", e) }
+                }
+            }
+        } catch (e: Exception) {
+            android.util.Log.w("SpotifyLooper", "Error skipping to previous", e)
+        }
+    }
 
     // React Native's NativeEventEmitter expects the native module to implement
     // addListener and removeListeners. Provide no-op implementations so JS can
@@ -124,6 +189,12 @@ class SpotifyLooperModule(
     @ReactMethod
     fun setLoopSeconds(seconds: Int) {
         SpotifyLooperState.loopSeconds = seconds
+    }
+
+    @ReactMethod
+    fun setAdDurationCutoff(seconds: Int) {
+        // 0 disables duration-based ad detection
+        SpotifyLooperState.adDurationCutoffSeconds = seconds
     }
 
     @ReactMethod
