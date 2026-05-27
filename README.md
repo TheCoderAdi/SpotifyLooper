@@ -1,97 +1,71 @@
-This is a new [**React Native**](https://reactnative.dev) project, bootstrapped using [`@react-native-community/cli`](https://github.com/react-native-community/cli).
-
-# Getting Started
-
-> **Note**: Make sure you have completed the [Set Up Your Environment](https://reactnative.dev/docs/set-up-your-environment) guide before proceeding.
-
-## Step 1: Start Metro
-
-First, you will need to run **Metro**, the JavaScript build tool for React Native.
-
-To start the Metro dev server, run the following command from the root of your React Native project:
-
-```sh
-# Using npm
-npm start
-
-# OR using Yarn
 yarn start
-```
-
-## Step 2: Build and run your app
-
-With Metro running, open a new terminal window/pane from the root of your React Native project, and use one of the following commands to build and run your Android or iOS app:
-
-### Android
-
-```sh
-# Using npm
-npm run android
-
-# OR using Yarn
 yarn android
-```
-
-### iOS
-
-For iOS, remember to install CocoaPods dependencies (this only needs to be run on first clone or after updating native deps).
-
-The first time you create a new project, run the Ruby bundler to install CocoaPods itself:
-
-```sh
-bundle install
-```
-
-Then, and every time you update your native dependencies, run:
-
-```sh
-bundle exec pod install
-```
-
-For more information, please visit [CocoaPods Getting Started guide](https://guides.cocoapods.org/using/getting-started.html).
-
-```sh
-# Using npm
-npm run ios
-
-# OR using Yarn
 yarn ios
+
+# SpotifyLooper
+
+SpotifyLooper is a React Native app (Android-first) that watches the device's media playback (Spotify) and provides a "looping" helper: when enabled it seeks to a configured position near the end of the track to create a short loop for practice or listening.
+
+This repo is a hybrid project: React Native UI + an Android native module and NotificationListenerService (Kotlin) that observes Spotify via MediaSession and emits events to JavaScript.
+
+Key features
+
+- Observe currently-playing track metadata (song, artist, remaining time, artwork) and emit to JS.
+- Loop a selected track by seeking a short distance from the start when the remaining time hits a threshold.
+- Detect advertisements and avoid looping ads (heuristic + configurable duration cutoff).
+- Simple Spotify-like UI with a MiniPlayer and Player screen, queue modal, and playback controls wired to the native module.
+
+Quickstart (Android)
+
+1. Install dependencies:
+
+```powershell
+npm install
 ```
 
-If everything is set up correctly, you should see your new app running in the Android Emulator, iOS Simulator, or your connected device.
+2. Start Metro (JS bundler):
 
-This is one way to run your app — you can also build it directly from Android Studio or Xcode.
+```powershell
+npx react-native start
+```
 
-## Step 3: Modify your app
+3. In a separate terminal, build & run on Android:
 
-Now that you have successfully run the app, let's make changes!
+```powershell
+npx react-native run-android
+```
 
-Open `App.tsx` in your text editor of choice and make some changes. When you save, your app will automatically update and reflect these changes — this is powered by [Fast Refresh](https://reactnative.dev/docs/fast-refresh).
+If you run into Kotlin/Gradle compilation issues, try:
 
-When you want to forcefully reload, for example to reset the state of your app, you can perform a full reload:
+```powershell
+cd android
+.\gradlew.bat assembleDebug --stacktrace
+```
 
-- **Android**: Press the <kbd>R</kbd> key twice or select **"Reload"** from the **Dev Menu**, accessed via <kbd>Ctrl</kbd> + <kbd>M</kbd> (Windows/Linux) or <kbd>Cmd ⌘</kbd> + <kbd>M</kbd> (macOS).
-- **iOS**: Press <kbd>R</kbd> in iOS Simulator.
+Where to look in the code
 
-## Congratulations! :tada:
+- `android/app/src/main/java/com/spotifylooper/spotify/SpotifyNotificationListener.kt` — NotificationListenerService + MediaController tracking logic and emitters.
+- `android/app/src/main/java/com/spotifylooper/spotify/SpotifyLooperModule.kt` — React Native native module bridge.
+- `App.tsx` — top-level RN wiring to native events and components.
+- `src/components/*` & `src/screens/*` — UI components (MiniPlayer, TrackInfo, PlayerScreen, etc.).
 
-You've successfully run and modified your React Native App. :partying_face:
+Tests
 
-### Now what?
+- Snapshot tests live under `__tests__/`. Run them with:
 
-- If you want to add this new React Native code to an existing application, check out the [Integration guide](https://reactnative.dev/docs/integration-with-existing-apps).
-- If you're curious to learn more about React Native, check out the [docs](https://reactnative.dev/docs/getting-started).
+```powershell
+npm test
+```
 
-# Troubleshooting
+Recent changes
 
-If you're having issues getting the above steps to work, see the [Troubleshooting](https://reactnative.dev/docs/troubleshooting) page.
+- Added snapshot tests for `MiniPlayer`.
+- Fixed a Kotlin compile ordering issue in `SpotifyNotificationListener.kt` (read duration before use).
 
-# Learn More
+Contributing
 
-To learn more about React Native, take a look at the following resources:
+- This project is for personal/experimental use. If you want to contribute, open an issue or a pull request describing your change.
 
-- [React Native Website](https://reactnative.dev) - learn more about React Native.
-- [Getting Started](https://reactnative.dev/docs/environment-setup) - an **overview** of React Native and how setup your environment.
-- [Learn the Basics](https://reactnative.dev/docs/getting-started) - a **guided tour** of the React Native **basics**.
-- [Blog](https://reactnative.dev/blog) - read the latest official React Native **Blog** posts.
-- [`@facebook/react-native`](https://github.com/facebook/react-native) - the Open Source; GitHub **repository** for React Native.
+License
+
+- MIT-style (see project root for license text if provided).
